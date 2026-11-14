@@ -10,6 +10,7 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import com.example.j2ee.model.DonHang;
@@ -36,6 +37,9 @@ public class OdooHookService {
     @Value("${odoo.direct.channel-code:airline}")
     private String channelCode;
 
+    @Autowired
+    private OdooSyncLogService odooSyncLogService;
+
     public void firePaidAsync(DonHang donHang, TrangThaiThanhToan tt) {
         // Fail closed: without a configured secret we would sign with a well-known
         // key, so skip the webhook instead of sending an unsigned/unknown-key request.
@@ -44,6 +48,8 @@ public class OdooHookService {
             return;
         }
         CompletableFuture.runAsync(() -> {
+            String pnr = donHang.getPnr();
+            Integer maDonHang = donHang.getMaDonHang();
             try {
                 List<Map<String, Object>> lines = new ArrayList<>();                if (donHang.getDanhSachDatCho() != null) {
                     for (DatCho d : donHang.getDanhSachDatCho()) {
@@ -76,22 +82,58 @@ public class OdooHookService {
                 Map<String, Object> body = Map.of("event_id", donHang.getPnr(), "order", order);
                 String json = mapper.writeValueAsString(body);
                 String sig = hmac(json);
-                HttpRequest req = HttpRequest.newBuilder()
-                        .uri(URI.create(connectorUrl + "/ingest/airline"))
-                        .header("Content-Type", "application/json")
-                        .header("X-Signature", sig)
-                        .POST(HttpRequest.BodyPublishers.ofString(json))
-                        .build();
-                http.send(req, HttpResponse.BodyHandlers.discarding());
+                String endpoint = connectorUrl + "/ingest/airline";
+                long start = System.currentTimeMillis();
+                try {
+                    HttpRequest req = HttpRequest.newBuilder()
+                            .uri(URI.create(endpoint))
+                            .header("Content-Type", "application/json")
+                            .header("X-Signature", sig)
+                            .POST(HttpRequest.BodyPublishers.ofString(json))
+                            .build();
+                    HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
+                    boolean ok = res.statusCode() >= 200 && res.statusCode() < 300;
+                    int duration = (int) (System.currentTimeMillis() - start);
+                    safeLog(pnr, maDonHang, "connector", endpoint, donHang.getPnr(),
+                            res.statusCode(), ok, ok ? null : "HTTP_" + res.statusCode(),
+                            ok ? null : "OdooHook rejected: HTTP " + res.statusCode(), json,
+                            res.body() == null ? null : res.body().substring(0, Math.min(res.body().length(), 2000)),
+                            duration, 0);
+                } catch (Exception e) {
+                    int duration = (int) (System.currentTimeMillis() - start);
+                    System.err.println("OdooHook failed: " + e.getMessage());
+                    safeLog(pnr, maDonHang, "connector", endpoint, donHang.getPnr(),
+                            null, false, "EXCEPTION", e.getMessage(), json, null, duration, 0);
+                }
             } catch (Exception e) {
                 System.err.println("OdooHook failed: " + e.getMessage());
             }
             try {
+                long start = System.currentTimeMillis();
+                String endpoint = directUrl + "/api/channel/order_push";
                 pushDirect(donHang);
+                int duration = (int) (System.currentTimeMillis() - start);
+                safeLog(pnr, maDonHang, "direct", endpoint, donHang.getPnr(),
+                        null, true, null, null, null, null, duration, 0);
             } catch (Exception e) {
                 System.err.println("OdooDirect failed: " + e.getMessage());
+                safeLog(pnr, maDonHang, "direct", directUrl + "/api/channel/order_push",
+                        donHang.getPnr(), null, false, "EXCEPTION", e.getMessage(), null, null, null, 0);
             }
         });
+    }
+
+    private void safeLog(String pnr, Integer maDonHang, String target, String endpoint,
+                         String externalId, Integer httpStatus, boolean success,
+                         String errorCode, String message, String requestPayload,
+                         String responseBody, Integer durationMs, int retryCount) {
+        try {
+            odooSyncLogService.log(pnr, maDonHang, target, endpoint, externalId,
+                    httpStatus, success, errorCode, message, requestPayload,
+                    responseBody, durationMs, retryCount);
+        } catch (Exception ignored) {
+            // Log dong bo khong bao gio duoc block checkout.
+        }
     }
 
     /**

@@ -136,6 +136,7 @@ public class SecurityConfig {
                         // Admin endpoints (dynamic authorization based on roles in JWT)
                         .requestMatchers("/admin/dashboard/**", "/admin/datcho/**").access(dynamicAdminAuthManager)
                         .requestMatchers("/admin/audit-logs/**", "/admin/dangxuat/all").access(dynamicAdminAuthManager)
+                        .requestMatchers("/admin/odoo/**").access(dynamicAdminAuthManager)
                         // Public API endpoints (dropdown data, no auth required)
                         .requestMatchers("/sanbay/**").permitAll()
                         .requestMatchers("/hangve/**").permitAll()
