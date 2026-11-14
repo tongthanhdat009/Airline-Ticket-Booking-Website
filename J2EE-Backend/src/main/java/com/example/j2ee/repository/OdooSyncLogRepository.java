@@ -25,8 +25,10 @@ public interface OdooSyncLogRepository extends JpaRepository<OdooSyncLog, Long> 
             + "(:pnr is null or l.pnr = :pnr) and "
             + "(:target is null or l.target = :target) and "
             + "(:success is null or l.success = :success) and "
-            + "(cast(:search as string) is null or l.externalId like concat('%', cast(:search as string), '%') "
-            + "or l.message like concat('%', cast(:search as string), '%'))")
+            + "(:search is null or "
+            + "   LOWER(l.externalId) LIKE LOWER(CONCAT('%', :search, '%')) OR "
+            + "   LOWER(l.message) LIKE LOWER(CONCAT('%', :search, '%')) OR "
+            + "   LOWER(l.pnr) LIKE LOWER(CONCAT('%', :search, '%')))")
     Page<OdooSyncLog> searchLogs(@Param("pnr") String pnr,
                                  @Param("target") String target,
                                  @Param("success") Boolean success,
