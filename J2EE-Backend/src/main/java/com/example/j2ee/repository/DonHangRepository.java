@@ -1,9 +1,12 @@
 package com.example.j2ee.repository;
 
 import com.example.j2ee.model.DonHang;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -15,6 +18,11 @@ import java.util.Optional;
 
 @Repository
 public interface DonHangRepository extends JpaRepository<DonHang, Integer>, JpaSpecificationExecutor<DonHang> {
+
+    // Duyệt và hết hạn phải kiểm tra cùng một trạng thái đơn và thanh toán dưới khóa.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select d from DonHang d join fetch d.trangThaiThanhToan where d.maDonHang = :id")
+    Optional<DonHang> findByIdForPaymentUpdate(@Param("id") int id);
 
     /**
      * Tìm đơn hàng theo mã PNR
@@ -91,6 +99,17 @@ public interface DonHangRepository extends JpaRepository<DonHang, Integer>, JpaS
     void hardDeleteById(@Param("id") int id);
 
     // ==================== EXPORT CHO ODOO CONNECTOR ====================
+    @Query("select d.maDonHang from DonHang d where d.maDonHang > :after order by d.maDonHang")
+    List<Integer> findIdsAfter(@Param("after") int after, Pageable page);
+
+    // Phân trang trên ID trước khi tải các tập hợp con để Hibernate không phân trang trong bộ nhớ.
+    @EntityGraph(attributePaths = {
+            "danhSachDatCho.chuyenBay", "danhSachDatCho.hangVe",
+            "danhSachDatCho.danhSachDichVu.luaChonDichVu", "danhSachDatCho.danhSachKhuyenMai",
+            "trangThaiThanhToan", "hanhKhachNguoiDat"
+    })
+    List<DonHang> findByMaDonHangInOrderByMaDonHangAsc(List<Integer> ids);
+
     /**
      * Đơn đã thanh toán để xuất cho odoo-connector-service (batch reconcile).
      * Lọc theo trạng thái đơn + thời điểm cập nhật (cursor 'since').

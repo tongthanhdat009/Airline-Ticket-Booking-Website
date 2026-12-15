@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 
@@ -15,6 +16,14 @@ public interface TrangThaiThanhToanRepository extends JpaRepository<TrangThaiTha
     
     // Tìm thanh toán theo trạng thái (Y = đã thanh toán, N = đang xử lý)
     List<TrangThaiThanhToan> findByDaThanhToan(char daThanhToan);
+
+    @Query("""
+            select t.donHang.maDonHang from TrangThaiThanhToan t
+            where t.daThanhToan = 'N' and t.ngayHetHan < :today
+              and t.donHang.trangThai = 'CHỜ THANH TOÁN'
+            order by t.donHang.maDonHang
+            """)
+    List<Integer> findExpiredOrderIds(@Param("today") Date today);
 
     // Tìm thanh toán theo mã đơn hàng
     TrangThaiThanhToan findByDonHang_MaDonHang(int maDonHang);

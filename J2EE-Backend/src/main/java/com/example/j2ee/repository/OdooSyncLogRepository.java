@@ -21,6 +21,8 @@ public interface OdooSyncLogRepository extends JpaRepository<OdooSyncLog, Long> 
 
     List<OdooSyncLog> findByExternalIdOrderByNgayTaoDesc(String externalId);
 
+    Optional<OdooSyncLog> findFirstByMaDonHangAndTargetOrderByMaLogDesc(int maDonHang, String target);
+
     @Query("select l from OdooSyncLog l where "
             + "(:pnr is null or l.pnr = :pnr) and "
             + "(:target is null or l.target = :target) and "

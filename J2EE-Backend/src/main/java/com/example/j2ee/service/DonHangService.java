@@ -29,7 +29,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.Year;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 @Service
@@ -41,6 +43,7 @@ public class DonHangService {
     private final HoanTienRepository hoanTienRepository;
     private final TrangThaiThanhToanRepository trangThaiThanhToanRepository;
     private final HoaDonRepository hoaDonRepository;
+    private final OdooHookService odooHookService;
 
     /**
      * Lấy danh sách đơn hàng với bộ lọc và sắp xếp
@@ -185,7 +188,7 @@ public class DonHangService {
     @Transactional
     public DonHangResponse updateTrangThai(int id, UpdateTrangThaiDonHangRequest request) {
         // Tìm đơn hàng theo ID
-        DonHang donHang = donHangRepository.findById(id)
+        DonHang donHang = findForStatusChange(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đơn hàng với ID: " + id));
 
         String currentStatus = donHang.getTrangThai();
@@ -203,17 +206,49 @@ public class DonHangService {
                     "Không thể chuyển từ trạng thái '" + currentStatus + "' sang '" + newStatus + "'");
         }
 
-        // Cập nhật trạng thái
-        donHang.setTrangThai(newStatus);
-        donHangRepository.save(donHang);
-
-        // Nếu chuyển sang ĐÃ THANH TOÁN, tạo hóa đơn
         if ("ĐÃ THANH TOÁN".equals(newStatus)) {
-            taoHoaDon(donHang);
+            approvePayment(donHang);
+        } else {
+            donHang.setTrangThai(newStatus);
+            donHangRepository.save(donHang);
+            if ("ĐÃ THANH TOÁN".equals(currentStatus)) {
+                odooHookService.fireChangedAsync(id);
+            }
         }
 
         // Map và trả về response
         return mapToResponse(donHang);
+    }
+
+    private Optional<DonHang> findForStatusChange(int id) {
+        // Đơn cũ có thể chưa có bản ghi thanh toán để khóa cùng đơn.
+        return donHangRepository.findByIdForPaymentUpdate(id).or(() -> donHangRepository.findById(id));
+    }
+
+    private void approvePayment(DonHang donHang) {
+        TrangThaiThanhToan payment = donHang.getTrangThaiThanhToan();
+        if (payment != null) {
+            if (payment.getDaThanhToan() == 'H' || payment.getDaThanhToan() == 'R') {
+                throw new IllegalArgumentException("Giao dịch đã bị hủy hoặc hoàn tiền");
+            }
+            payment.setDaThanhToan('Y');
+            payment.setTrangThai("COMPLETED");
+            if (payment.getThoigianThanhToan() == null) {
+                payment.setThoigianThanhToan(LocalDateTime.now());
+            }
+            if (payment.getPhuongThucThanhToan() == null || payment.getPhuongThucThanhToan().isBlank()) {
+                payment.setPhuongThucThanhToan("THUONG");
+            }
+            String code = payment.getTransactionCode();
+            if (code == null || code.isBlank() || code.startsWith("CF-")) {
+                payment.setTransactionCode("THUONG-" + payment.getMaThanhToan() + "-" + System.currentTimeMillis());
+            }
+            trangThaiThanhToanRepository.save(payment);
+        }
+        donHang.setTrangThai("ĐÃ THANH TOÁN");
+        donHangRepository.save(donHang);
+        taoHoaDon(donHang);
+        odooHookService.fireChangedAsync(donHang.getMaDonHang());
     }
 
     /**
@@ -326,6 +361,7 @@ public class DonHangService {
         }
 
         // Bước 6: Cập nhật trạng thái đơn hàng sang ĐÃ HỦY
+        boolean wasPaid = "ĐÃ THANH TOÁN".equals(donHang.getTrangThai());
         donHang.setTrangThai("ĐÃ HỦY");
         donHangRepository.save(donHang);
 
@@ -373,6 +409,9 @@ public class DonHangService {
                 thanhToan.setDaThanhToan('R');
                 trangThaiThanhToanRepository.save(thanhToan);
             }
+        }
+        if (wasPaid || (thanhToan != null && thanhToan.getDaThanhToan() == 'R')) {
+            odooHookService.fireChangedAsync(id);
         }
 
         // Map và trả về response
@@ -513,10 +552,10 @@ public class DonHangService {
         int successCount = 0;
         int failedCount = 0;
 
-        for (Integer maDonHang : maDonHangs) {
+        // Khóa theo cùng thứ tự với tác vụ hủy đơn hết hạn.
+        for (Integer maDonHang : maDonHangs.stream().sorted(Comparator.nullsLast(Integer::compareTo)).toList()) {
             try {
-                DonHang donHang = donHangRepository.findById(maDonHang)
-                        .orElse(null);
+                DonHang donHang = findForStatusChange(maDonHang).orElse(null);
 
                 if (donHang == null) {
                     errors.add("Đơn hàng #" + maDonHang + ": Không tìm thấy");
@@ -553,13 +592,7 @@ public class DonHangService {
                     }
                 }
 
-                // Cập nhật trạng thái sang ĐÃ THANH TOÁN
-                donHang.setTrangThai("ĐÃ THANH TOÁN");
-                donHangRepository.save(donHang);
-
-                // Tạo hóa đơn cho đơn hàng đã thanh toán
-                taoHoaDon(donHang);
-
+                approvePayment(donHang);
                 successCount++;
 
             } catch (Exception e) {
@@ -691,6 +724,7 @@ public class DonHangService {
                     }
                 }
 
+                odooHookService.fireChangedAsync(maDonHang);
                 successCount++;
 
             } catch (Exception e) {

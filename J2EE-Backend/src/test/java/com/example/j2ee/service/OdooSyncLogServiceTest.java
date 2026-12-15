@@ -79,7 +79,7 @@ class OdooSyncLogServiceTest {
 
     @Test
     void testRetry_NoFailedLogRejected() {
-        when(repository.searchLogs(eq("ZZZ999"), isNull(), eq(false), isNull(), any(Pageable.class)))
+        when(repository.searchLogs(eq("ZZZ999"), isNull(), isNull(), isNull(), any(Pageable.class)))
                 .thenReturn(Page.empty());
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
                 () -> service.retry("ZZZ999"));

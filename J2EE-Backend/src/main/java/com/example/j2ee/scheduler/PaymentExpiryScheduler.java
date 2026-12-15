@@ -15,9 +15,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
+import java.sql.Date;
+import java.time.LocalDate;
 import java.time.ZoneId;
-import java.util.Date;
 import java.util.List;
 
 @Slf4j
@@ -33,68 +33,44 @@ public class PaymentExpiryScheduler {
     @Scheduled(fixedRate = 60000)
     @Transactional
     public void cancelExpiredPayments() {
-        try {
-            LocalDateTime now = LocalDateTime.now();
-
-            List<TrangThaiThanhToan> expiredPayments = trangThaiThanhToanRepository
-                    .findAll().stream()
-                    .filter(tt -> tt.getDaThanhToan() == 'N'
-                            && tt.getNgayHetHan() != null
-                            && convertToLocalDate(tt.getNgayHetHan()).isBefore(now.toLocalDate()))
-                    .toList();
-
-            if (expiredPayments.isEmpty()) {
-                return;
+        Date today = Date.valueOf(LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")));
+        for (int orderId : trangThaiThanhToanRepository.findExpiredOrderIds(today)) {
+            // Có thể nhân viên vừa duyệt đơn sau khi truy vấn danh sách hết hạn.
+            DonHang order = donHangRepository.findByIdForPaymentUpdate(orderId).orElse(null);
+            if (order == null || !"CHỜ THANH TOÁN".equals(order.getTrangThai())) {
+                continue;
             }
-
-            log.info("Found {} expired payments to cancel", expiredPayments.size());
-
-            for (TrangThaiThanhToan thanhToan : expiredPayments) {
-                try {
-                    cancelExpiredPayment(thanhToan);
-                } catch (Exception e) {
-                    log.error("Failed to cancel expired payment: {}", thanhToan.getMaThanhToan(), e);
-                }
+            TrangThaiThanhToan payment = order.getTrangThaiThanhToan();
+            if (payment != null && payment.getDaThanhToan() == 'N'
+                    && payment.getNgayHetHan() != null && payment.getNgayHetHan().before(today)) {
+                cancelExpiredPayment(order, payment);
             }
-
-            log.info("Successfully cancelled {} expired payments", expiredPayments.size());
-        } catch (Exception e) {
-            log.error("Error in PaymentExpiryScheduler", e);
         }
     }
 
-    private void cancelExpiredPayment(TrangThaiThanhToan thanhToan) {
+    private void cancelExpiredPayment(DonHang donHang, TrangThaiThanhToan thanhToan) {
         thanhToan.setDaThanhToan('H');
         thanhToan.setTrangThai("CANCELLED");
         trangThaiThanhToanRepository.save(thanhToan);
 
-        DonHang donHang = thanhToan.getDonHang();
-        if (donHang != null) {
-            donHang.setTrangThai("DA HUY");
-            donHangRepository.save(donHang);
+        donHang.setTrangThai("ĐÃ HỦY");
+        donHangRepository.save(donHang);
 
-            List<DatCho> danhSachDatCho = datChoRepository.findByDonHang_MaDonHang(donHang.getMaDonHang());
-            for (DatCho datCho : danhSachDatCho) {
-                datCho.setTrangThai("CANCELLED");
-                datChoRepository.save(datCho);
+        List<DatCho> danhSachDatCho = datChoRepository.findByDonHang_MaDonHang(donHang.getMaDonHang());
+        for (DatCho datCho : danhSachDatCho) {
+            datCho.setTrangThai("CANCELLED");
+            datChoRepository.save(datCho);
 
-                ChiTietGhe ghe = datCho.getChiTietGhe();
-                if (ghe != null) {
-                    List<GheDaDat> gheDaDatList = gheDaDatRepository
-                            .findByDatCho_MaDatCho(datCho.getMaDatCho());
-                    for (GheDaDat gheDaDat : gheDaDatList) {
-                        gheDaDatRepository.delete(gheDaDat);
-                    }
+            ChiTietGhe ghe = datCho.getChiTietGhe();
+            if (ghe != null) {
+                List<GheDaDat> gheDaDatList = gheDaDatRepository
+                        .findByDatCho_MaDatCho(datCho.getMaDatCho());
+                for (GheDaDat gheDaDat : gheDaDatList) {
+                    gheDaDatRepository.delete(gheDaDat);
                 }
             }
-
-            log.info("Cancelled expired order: PNR={}, maThanhToan={}",
-                    donHang.getPnr(), thanhToan.getMaThanhToan());
         }
-    }
 
-    private java.time.LocalDate convertToLocalDate(Date date) {
-        // Handle java.sql.Date which doesn't support toInstant()
-        return new java.sql.Date(date.getTime()).toLocalDate();
+        log.info("Đã hủy đơn hết hạn PNR={}, maThanhToan={}", donHang.getPnr(), thanhToan.getMaThanhToan());
     }
 }

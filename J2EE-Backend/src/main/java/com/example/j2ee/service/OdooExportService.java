@@ -1,18 +1,16 @@
 package com.example.j2ee.service;
 
 import com.example.j2ee.model.DatCho;
-import com.example.j2ee.model.DatChoDichVu;
+import com.example.j2ee.dto.odoo.OdooSnapshot;
 import com.example.j2ee.model.HoanTien;
 import com.example.j2ee.model.DonHang;
-import com.example.j2ee.model.KhuyenMaiDatCho;
-import com.example.j2ee.model.TrangThaiThanhToan;
+import org.springframework.data.domain.Pageable;
 import com.example.j2ee.repository.DonHangRepository;
 import com.example.j2ee.repository.HoanTienRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
+import java.util.stream.Collectors;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -49,7 +47,7 @@ public class OdooExportService {
         List<Map<String, Object>> data = new ArrayList<>();
         LocalDateTime cursor = sinceAt;
         for (DonHang donHang : orders) {
-            data.add(toPayload(donHang));
+            data.add(OdooOrder.from(donHang, 0).connectorPayload());
             if (donHang.getUpdatedAt() != null && donHang.getUpdatedAt().isAfter(cursor)) {
                 cursor = donHang.getUpdatedAt();
             }
@@ -74,21 +72,15 @@ public class OdooExportService {
             if (donHang == null || donHang.getPnr() == null) {
                 continue;
             }
-            String maChuyenBay = datCho.getChuyenBay() != null ? String.valueOf(datCho.getChuyenBay().getMaChuyenBay()) : "?";
-            String maHangVe = datCho.getHangVe() != null ? String.valueOf(datCho.getHangVe().getMaHangVe()) : "?";
 
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("source", "airline");
             item.put("source_order_id", donHang.getPnr());
             item.put("refund_id", "HP-" + h.getMaHP());
-            item.put("amount_vnd", (int) toLong(h.getSoTienHoan()));
+            item.put("amount_vnd", OdooOrder.vnd(h.getSoTienHoan()));
             item.put("reason", h.getLyDoHoanTien() != null ? h.getLyDoHoanTien() : "");
             item.put("refunded_at", h.getNgayHoan() != null ? h.getNgayHoan().format(ISO) : "");
-            item.put("lines", List.of(line(
-                    "FLIGHT-" + maChuyenBay + "-" + maHangVe,
-                    "Ve " + maHangVe + " chuyen " + maChuyenBay,
-                    1,
-                    datCho.getGiaVe())));
+            item.put("lines", List.of(OdooOrder.ticket(datCho, 0).connectorLine()));
             data.add(item);
             if (h.getNgayHoan() != null && h.getNgayHoan().isAfter(cursor)) {
                 cursor = h.getNgayHoan();
@@ -97,49 +89,31 @@ public class OdooExportService {
         return new ExportResult(data, cursor.format(ISO));
     }
 
-    private Map<String, Object> toPayload(DonHang donHang) {        List<Map<String, Object>> lines = new ArrayList<>();
-        long discount = 0;
-        for (DatCho datCho : donHang.getDanhSachDatCho()) {
-            String maChuyenBay = datCho.getChuyenBay() != null ? String.valueOf(datCho.getChuyenBay().getMaChuyenBay()) : "?";
-            String maHangVe = datCho.getHangVe() != null ? String.valueOf(datCho.getHangVe().getMaHangVe()) : "?";
-            lines.add(line("FLIGHT-" + maChuyenBay + "-" + maHangVe, "Ve " + maHangVe + " chuyen " + maChuyenBay, 1, datCho.getGiaVe()));
-
-            for (DatChoDichVu dichVu : datCho.getDanhSachDichVu()) {
-                String maLuaChon = dichVu.getLuaChonDichVu() != null ? String.valueOf(dichVu.getLuaChonDichVu().getMaLuaChon()) : "?";
-                String ten = dichVu.getLuaChonDichVu() != null ? dichVu.getLuaChonDichVu().getTenLuaChon() : "Dich vu";
-                lines.add(line("SVC-" + maLuaChon, ten, dichVu.getSoLuong(), dichVu.getDonGia()));
-            }
-            for (KhuyenMaiDatCho khuyenMai : datCho.getDanhSachKhuyenMai()) {
-                discount += toLong(khuyenMai.getSoTienGiam());
-            }
-        }
-
-        TrangThaiThanhToan thanhToan = donHang.getTrangThaiThanhToan();
-        Map<String, Object> order = new LinkedHashMap<>();
-        order.put("source", "airline");
-        order.put("source_order_id", donHang.getPnr());
-        order.put("customer_name", donHang.getHanhKhachNguoiDat() != null ? donHang.getHanhKhachNguoiDat().getHoVaTen() : "");
-        order.put("customer_email", nullToEmpty(donHang.getEmailNguoiDat()));
-        order.put("customer_phone", nullToEmpty(donHang.getSoDienThoaiNguoiDat()));
-        order.put("address", "");
-        order.put("lines", lines);
-        order.put("discount_vnd", (int) discount);
-        order.put("shipping_vnd", 0);
-        order.put("paid_vnd", (int) toLong(donHang.getTongGia()));
-        order.put("payment_method", thanhToan != null ? nullToEmpty(thanhToan.getPhuongThucThanhToan()) : "");
-        order.put("provider_ref", thanhToan != null ? nullToEmpty(thanhToan.getTransactionCode()) : "");
-        order.put("origin_note", "airline:donhang:" + donHang.getMaDonHang());
-        return order;
+    @Transactional(readOnly = true)
+    public OdooSnapshot.Page snapshots(int after, int limit) {
+        List<Integer> ids = donHangRepository.findIdsAfter(after, Pageable.ofSize(limit + 1));
+        boolean more = ids.size() > limit;
+        List<OdooSnapshot> items = orders(more ? ids.subList(0, limit) : ids)
+                .stream().map(OdooOrder::snapshot).toList();
+        return new OdooSnapshot.Page(items, more);
     }
 
-    private Map<String, Object> line(String sku, String name, int qty, BigDecimal price) {
-        Map<String, Object> line = new LinkedHashMap<>();
-        line.put("sku", sku);
-        line.put("name", name);
-        line.put("qty", qty);
-        line.put("unit_price_vnd", (int) toLong(price));
-        line.put("is_service", true);
-        return line;
+    @Transactional(readOnly = true)
+    public OdooOrder order(int id) {
+        return orders(List.of(id)).stream().findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đơn hàng " + id));
+    }
+
+    private List<OdooOrder> orders(List<Integer> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        Map<Integer, Long> refunds = hoanTienRepository.completedByOrder(ids).stream()
+                .collect(Collectors.toMap(HoanTienRepository.OrderRefund::getOrderId,
+                        row -> OdooOrder.vnd(row.getAmount())));
+        return donHangRepository.findByMaDonHangInOrderByMaDonHangAsc(ids).stream()
+                .map(order -> OdooOrder.from(order, refunds.getOrDefault(order.getMaDonHang(), 0L)))
+                .toList();
     }
 
     private LocalDateTime parseSince(String since) {
@@ -151,15 +125,6 @@ public class OdooExportService {
         } catch (Exception e) {
             return LocalDateTime.of(1970, 1, 1, 0, 0);
         }
-    }
-
-    private long toLong(BigDecimal value) {
-        // VND khong co phan thap phan: lam tron het (cat phan thap phan lech VND/don)
-        return value == null ? 0L : value.setScale(0, RoundingMode.HALF_UP).longValue();
-    }
-
-    private String nullToEmpty(String value) {
-        return value == null ? "" : value;
     }
 
     /** Kết quả export: danh sách payload + cursor cho lần pull sau. */

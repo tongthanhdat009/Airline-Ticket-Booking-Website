@@ -64,9 +64,7 @@ public class ThanhToanThuongService {
 
         donHang.setTrangThai("ĐÃ THANH TOÁN");
         donHangRepository.save(donHang);
-        // ponytail: chạm LAZY danhSachDatCho trong @Transactional để firePaidAsync (chạy ngoài tx) khỏi LazyInitializationException
-        if (donHang.getDanhSachDatCho() != null) donHang.getDanhSachDatCho().size();
-        try { odooHookService.firePaidAsync(donHang, thanhToan); } catch (Exception ignored) {}
+        odooHookService.firePaidAsync(donHang, thanhToan);
 
         try {
             HoaDon hoaDon = donHangService.taoHoaDon(donHang);

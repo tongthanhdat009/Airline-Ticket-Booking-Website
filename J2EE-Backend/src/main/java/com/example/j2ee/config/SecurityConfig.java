@@ -145,6 +145,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/tintuc/*/view").permitAll()
                         // Export read-only cho odoo-connector-service (tự kiểm tra X-Source-Token trong controller)
                         .requestMatchers("/internal/export/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/internal/odoo/snapshots").permitAll()
                         .anyRequest().authenticated()
                 )
 

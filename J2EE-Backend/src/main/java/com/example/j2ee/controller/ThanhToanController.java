@@ -4,6 +4,7 @@ import com.example.j2ee.model.DatCho;
 import com.example.j2ee.model.TrangThaiThanhToan;
 import com.example.j2ee.repository.TrangThaiThanhToanRepository;
 import com.example.j2ee.service.JasperInvoiceService;
+import com.example.j2ee.service.OdooHookService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -22,6 +23,7 @@ public class ThanhToanController {
 
     private final TrangThaiThanhToanRepository thanhToanRepository;
     private final JasperInvoiceService jasperInvoiceService;
+    private final OdooHookService odooHookService;
 
     // Lấy tất cả thanh toán
     @GetMapping
@@ -228,8 +230,12 @@ public class ThanhToanController {
                 return ResponseEntity.badRequest().body(errorResponse);
             }
 
+            boolean captured = newStatus == 'Y' && thanhToan.getDaThanhToan() != 'Y';
             thanhToan.setDaThanhToan(newStatus);
             TrangThaiThanhToan updatedThanhToan = thanhToanRepository.save(thanhToan);
+            if (captured) {
+                odooHookService.fireChangedAsync(updatedThanhToan.getDonHang().getMaDonHang());
+            }
 
             Map<String, Object> response = new HashMap<>();
             response.put("message", "Cập nhật trạng thái thanh toán thành công");
