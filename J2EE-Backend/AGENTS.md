@@ -48,7 +48,6 @@ Spring Boot 3.5.5 / Java 21 REST API: auth (JWT + Google OAuth2), booking, thanh
 - Mail vars are `EMAIL_SMTP_HOST` / `EMAIL_SMTP_PORT` / `EMAIL_USERNAME` / `EMAIL_PASSWORD` / `EMAIL_FROM` — `.env.example` matches them.
 - Advisor LLM defaults to a local gateway (`ADVISOR_BASE_URL`, default `http://localhost:20128/v1`) — unreachable in prod unless overridden.
 - AI suggestions use `ai.suggestion.trigger-on=customer-message-only` and a 20-message context window.
-- The Odoo webhook secret (`ODOO_WEBHOOK_SECRET`) has no default: blank ⇒ `OdooHookService` skips the webhook instead of signing with a known key.
 
 ## Dependencies
 

@@ -8,8 +8,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.time.LocalDateTime;
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
@@ -30,23 +28,6 @@ public interface HoanTienRepository extends JpaRepository<HoanTien, Integer>, Jp
      * Tìm hoàn tiền theo mã thanh toán
      */
     List<HoanTien> findByTrangThaiThanhToan_MaThanhToan(int maThanhToan);
-
-    interface OrderRefund {
-        int getOrderId();
-        BigDecimal getAmount();
-    }
-
-    @Query("select h.datCho.donHang.maDonHang as orderId, sum(h.soTienHoan) as amount "
-            + "from HoanTien h where h.trangThai = 'DA_HOAN_TIEN' "
-            + "and h.datCho.donHang.maDonHang in :ids group by h.datCho.donHang.maDonHang")
-    List<OrderRefund> completedByOrder(@Param("ids") List<Integer> ids);
-
-    /**
-     * Hoàn tiền đã xử lý, kèm ghế + đơn (PNR) để gom theo đơn khi export cho Odoo.
-     */
-    @Query("select h from HoanTien h join fetch h.datCho d join fetch d.donHang o "
-            + "where h.trangThai = :status and (:since is null or h.ngayHoan > :since) order by h.ngayHoan")
-    List<HoanTien> findRefundedForExport(@Param("status") String status, @Param("since") LocalDateTime since);
 
     // ==================== SOFT DELETE METHODS ====================
     /**

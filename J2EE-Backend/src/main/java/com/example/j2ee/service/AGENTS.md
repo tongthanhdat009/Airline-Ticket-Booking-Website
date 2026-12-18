@@ -18,7 +18,6 @@
 | `ThongKeService.java` | Dashboard statistics; the heavy queries are `@Cacheable` on the `thongKe*` caches. |
 | `LiveChatService.java` / `AIChatRagService.java` | Chat session and message lifecycle; AI reply suggestions for admins, logged to `ai_suggestion_log`. |
 | `EmailService.java` | Sends OTP, welcome, password-reset and ticket emails, including multi-PDF ticket confirmations. |
-| `OdooHookService.java` | Fire-and-forget webhook to the Odoo connector on payment, signed with HMAC-SHA256. Skipped entirely when `ODOO_WEBHOOK_SECRET` is blank. |
 
 ## For AI Agents
 

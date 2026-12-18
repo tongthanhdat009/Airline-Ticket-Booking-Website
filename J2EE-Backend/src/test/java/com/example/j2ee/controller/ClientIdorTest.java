@@ -13,9 +13,6 @@ import com.example.j2ee.repository.HanhKhachRepository;
 import com.example.j2ee.repository.TaiKhoanRepository;
 import com.example.j2ee.repository.TrangThaiThanhToanRepository;
 import com.example.j2ee.service.BookingService;
-import com.example.j2ee.service.OdooExportService;
-import com.example.j2ee.dto.odoo.OdooSnapshot;
-import org.springframework.test.util.ReflectionTestUtils;
 import com.example.j2ee.service.DatChoService;
 import com.example.j2ee.service.HanhKhachService;
 import com.example.j2ee.service.TinTucService;
@@ -44,25 +41,6 @@ import static org.mockito.Mockito.*;
  */
 @ExtendWith(MockitoExtension.class)
 class ClientIdorTest {
-
-    @Test
-    void snapshotsRequireConfiguredChannelKeyAndValidPage() {
-        OdooExportService exports = mock(OdooExportService.class);
-        InternalExportController controller = new InternalExportController(exports);
-        ReflectionTestUtils.setField(controller, "sourceToken", "old-export");
-        assertEquals(401, controller.snapshots("channel", 0, 100).getStatusCode().value());
-        ReflectionTestUtils.setField(controller, "channelKey", "channel");
-        assertEquals(401, controller.snapshots(null, 0, 100).getStatusCode().value());
-        assertEquals(401, controller.snapshots("old-export", 0, 100).getStatusCode().value());
-        assertEquals(400, controller.snapshots("channel", -1, 100).getStatusCode().value());
-        assertEquals(400, controller.snapshots("channel", 0, 501).getStatusCode().value());
-        verifyNoInteractions(exports);
-        var page = new OdooSnapshot.Page(List.of(), false);
-        when(exports.snapshots(7, 100)).thenReturn(page);
-        var response = controller.snapshots("channel", 7, 100);
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertSame(page, response.getBody());
-    }
 
     @Mock
     private TaiKhoanRepository taiKhoanRepository;

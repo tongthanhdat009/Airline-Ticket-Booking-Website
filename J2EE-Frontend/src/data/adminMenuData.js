@@ -26,8 +26,7 @@ import {
   FaFileExport,
   FaBalanceScale,
   FaImage,
-  FaNewspaper,
-  FaServer
+  FaNewspaper
 } from 'react-icons/fa';
 import { MdLocalAirport } from 'react-icons/md';
 import MenuService from '../services/MenuService';
@@ -57,7 +56,6 @@ const iconMap = {
   FaBalanceScale,
   FaImage,
   FaNewspaper,
-  FaServer,
   MdLocalAirport
 };
 
@@ -272,17 +270,6 @@ export const adminMenuItems = [
     group: 'Hệ thống',
     color: 'from-green-500 to-emerald-600',
     description: 'Xem log lịch sử thao tác (Audit Log)'
-  },
-  {
-    path: '/admin/dashboard/OdooSync',
-    text: 'Đồng bộ Odoo',
-    icon: FaServer,
-    permissionKey: 'ODOO_SYNC_VIEW',
-    featureCode: 'ODOO_SYNC',
-    featureName: 'Đồng bộ Odoo',
-    group: 'Hệ thống',
-    color: 'from-slate-500 to-slate-700',
-    description: 'Trạng thái kết nối và lịch sử đẩy đơn sang Odoo'
   },
   {
     path: '/admin/dashboard/QuanLyTKAdmin',
@@ -511,8 +498,7 @@ const checkPermissionMatch = (menuItem, feature, action) => {
     'AUDITLOG': '/admin/dashboard/LichSuThaoTac',
     'EXPORT_REPORT': '/admin/dashboard/XuatBaoCao',
     'RECONCILIATION': '/admin/dashboard/DoiSoatGiaoDich',
-    'BANNER_NEWS': '/admin/dashboard/BannerTinTuc',
-    'ODOO_SYNC': '/admin/dashboard/OdooSync'
+    'BANNER_NEWS': '/admin/dashboard/BannerTinTuc'
   };
 
   // Special cases

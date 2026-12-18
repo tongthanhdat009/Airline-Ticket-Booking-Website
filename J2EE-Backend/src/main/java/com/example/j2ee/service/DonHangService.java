@@ -43,7 +43,6 @@ public class DonHangService {
     private final HoanTienRepository hoanTienRepository;
     private final TrangThaiThanhToanRepository trangThaiThanhToanRepository;
     private final HoaDonRepository hoaDonRepository;
-    private final OdooHookService odooHookService;
 
     /**
      * Lấy danh sách đơn hàng với bộ lọc và sắp xếp
@@ -211,9 +210,6 @@ public class DonHangService {
         } else {
             donHang.setTrangThai(newStatus);
             donHangRepository.save(donHang);
-            if ("ĐÃ THANH TOÁN".equals(currentStatus)) {
-                odooHookService.fireChangedAsync(id);
-            }
         }
 
         // Map và trả về response
@@ -248,7 +244,6 @@ public class DonHangService {
         donHang.setTrangThai("ĐÃ THANH TOÁN");
         donHangRepository.save(donHang);
         taoHoaDon(donHang);
-        odooHookService.fireChangedAsync(donHang.getMaDonHang());
     }
 
     /**
@@ -361,7 +356,6 @@ public class DonHangService {
         }
 
         // Bước 6: Cập nhật trạng thái đơn hàng sang ĐÃ HỦY
-        boolean wasPaid = "ĐÃ THANH TOÁN".equals(donHang.getTrangThai());
         donHang.setTrangThai("ĐÃ HỦY");
         donHangRepository.save(donHang);
 
@@ -409,9 +403,6 @@ public class DonHangService {
                 thanhToan.setDaThanhToan('R');
                 trangThaiThanhToanRepository.save(thanhToan);
             }
-        }
-        if (wasPaid || (thanhToan != null && thanhToan.getDaThanhToan() == 'R')) {
-            odooHookService.fireChangedAsync(id);
         }
 
         // Map và trả về response
@@ -724,7 +715,6 @@ public class DonHangService {
                     }
                 }
 
-                odooHookService.fireChangedAsync(maDonHang);
                 successCount++;
 
             } catch (Exception e) {

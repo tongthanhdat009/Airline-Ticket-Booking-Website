@@ -55,9 +55,6 @@ class DonHangServiceTest {
     @Mock
     private TrangThaiThanhToanRepository trangThaiThanhToanRepository;
 
-    @Mock
-    private OdooHookService odooHookService;
-
     @InjectMocks
     private DonHangService donHangService;
 
@@ -234,8 +231,8 @@ class DonHangServiceTest {
         assertEquals("COMPLETED", payment.getTrangThai());
         assertNotNull(payment.getThoigianThanhToan());
         assertFalse(payment.getTransactionCode().startsWith("CF-"));
-        assertEquals(925000, OdooOrder.from(testDonHang, 0).snapshot().paid());
-        verify(odooHookService).fireChangedAsync(1);
+        assertEquals(new BigDecimal("925000"), payment.getSoTien());
+        verify(trangThaiThanhToanRepository).save(payment);
         verify(donHangRepository, times(1)).save(any(DonHang.class));
     }
 
@@ -248,7 +245,6 @@ class DonHangServiceTest {
         var result = donHangService.updateTrangThai(1, request);
 
         assertEquals("ĐÃ THANH TOÁN", result.getTrangThai());
-        verify(odooHookService).fireChangedAsync(1);
         verify(hoaDonRepository).save(any());
     }
 
@@ -263,7 +259,7 @@ class DonHangServiceTest {
         assertEquals(1, result.get("failedCount"));
         assertEquals("CHỜ THANH TOÁN", testDonHang.getTrangThai());
         assertEquals('R', payment.getDaThanhToan());
-        verifyNoInteractions(hoaDonRepository, odooHookService);
+        verifyNoInteractions(hoaDonRepository, trangThaiThanhToanRepository);
     }
 
     @Test
@@ -281,16 +277,15 @@ class DonHangServiceTest {
         assertEquals('Y', payment.getDaThanhToan());
         assertEquals("COMPLETED", payment.getTrangThai());
         assertNotNull(payment.getThoigianThanhToan());
-        var snapshot = OdooOrder.from(testDonHang, 0).snapshot();
-        assertEquals(925000, snapshot.paid());
-        assertEquals("BANK-123", snapshot.transactionId());
-        assertEquals("CHUYEN_KHOAN", snapshot.paymentMethod());
+        assertEquals(new BigDecimal("925000"), payment.getSoTien());
+        assertEquals("BANK-123", payment.getTransactionCode());
+        assertEquals("CHUYEN_KHOAN", payment.getPhuongThucThanhToan());
         verify(hoaDonRepository).save(any());
-        verify(odooHookService).fireChangedAsync(1);
+        verify(trangThaiThanhToanRepository).save(payment);
     }
 
     @Test
-    void skippedPaymentRemainsPendingWithoutAnInvoiceOrOdooPush() {
+    void skippedPaymentRemainsPendingWithoutAnInvoice() {
         var payment = pendingPayment();
         testChuyenBay.setTrangThai("Đã bay");
         when(donHangRepository.findByIdForPaymentUpdate(1)).thenReturn(Optional.of(testDonHang));
@@ -301,10 +296,8 @@ class DonHangServiceTest {
         assertEquals(1, result.get("failedCount"));
         assertEquals('N', payment.getDaThanhToan());
         assertEquals("PENDING", payment.getTrangThai());
-        var snapshot = OdooOrder.from(testDonHang, 0).snapshot();
-        assertEquals("pending", snapshot.status());
-        assertEquals(0, snapshot.paid());
-        verifyNoInteractions(hoaDonRepository, odooHookService);
+        assertEquals("CHỜ THANH TOÁN", testDonHang.getTrangThai());
+        verifyNoInteractions(hoaDonRepository, trangThaiThanhToanRepository);
     }
 
     @Test

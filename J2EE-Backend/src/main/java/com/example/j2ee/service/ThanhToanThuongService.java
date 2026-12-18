@@ -32,7 +32,6 @@ public class ThanhToanThuongService {
     private final JasperTicketService jasperTicketService;
     private final EmailService emailService;
     private final DonHangService donHangService;
-    private final OdooHookService odooHookService;
 
     @Auditable(action = "THANH_TOÁN_THƯỜNG", table = "trangthaithanhtoan",
                description = "Xác nhận thanh toán thường", accountType = "CUSTOMER")
@@ -64,7 +63,6 @@ public class ThanhToanThuongService {
 
         donHang.setTrangThai("ĐÃ THANH TOÁN");
         donHangRepository.save(donHang);
-        odooHookService.firePaidAsync(donHang, thanhToan);
 
         try {
             HoaDon hoaDon = donHangService.taoHoaDon(donHang);

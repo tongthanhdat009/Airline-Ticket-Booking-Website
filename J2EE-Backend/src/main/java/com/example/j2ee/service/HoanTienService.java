@@ -36,7 +36,6 @@ public class HoanTienService {
     private final GheDaDatRepository gheDaDatRepository;
     private final GiaChuyenBayRepository giaChuyenBayRepository;
     private final KhuyenMaiService khuyenMaiService;
-    private final OdooHookService odooHookService;
 
     /**
      * Yêu cầu hoàn tiền cho một đặt chỗ
@@ -484,7 +483,6 @@ public class HoanTienService {
 
         // Xử lý hoàn tiền (giải phóng ghế, cập nhật trạng thái)
         processRefund(hoanTien.getDatCho().getMaDatCho());
-        odooHookService.fireChangedAsync(hoanTien.getDatCho().getDonHang().getMaDonHang());
 
         log.info("Đã duyệt hoàn tiền {} bởi {}", maHoanTien, nguoiXuLy);
         return mapToHoanTienResponse(hoanTien);

@@ -56,7 +56,6 @@ const ChinhSuaSoDoGhe = lazy(() => import("./pages/QuanLy/ChinhSuaSoDoGhe"));
 const XuatBaoCao = lazy(() => import("./pages/QuanLy/XuatBaoCao"));
 const DoiSoatGiaoDich = lazy(() => import("./pages/QuanLy/DoiSoatGiaoDich"));
 const QuanLyBannerTinTuc = lazy(() => import("./pages/QuanLy/QuanLyBannerTinTuc"));
-const QuanLyOdooSync = lazy(() => import("./pages/QuanLy/QuanLyOdooSync"));
 import RequireCompleteProfile from "./components/common/RequireCompleteProfile"
 import Navbar from "./components/common/Navbar"
 
@@ -171,8 +170,8 @@ function AppContent() {
             <Route path="MayBay/:maMayBay/ghe" element={<ChinhSuaSoDoGhe />} />
             <Route path="XuatBaoCao" element={<XuatBaoCao />} />
             <Route path="DoiSoatGiaoDich" element={<DoiSoatGiaoDich />} />
-            <Route path="OdooSync" element={<QuanLyOdooSync />} />
             <Route path="BannerTinTuc" element={<QuanLyBannerTinTuc />} />
+            <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
           </Route>
         </Routes>
         </Suspense>

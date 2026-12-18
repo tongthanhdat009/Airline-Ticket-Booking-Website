@@ -68,7 +68,6 @@ Gotchas (verified against `application.properties`):
 - Mail vars are `EMAIL_SMTP_HOST` / `EMAIL_SMTP_PORT` / `EMAIL_USERNAME` / `EMAIL_PASSWORD` / `EMAIL_FROM` — `.env.example` matches them.
 - `.env.example` `JWT_SECRET` placeholder is too short for HS256 — set a real 32+ char secret.
 - Advisor LLM defaults to a **local** gateway `http://localhost:20128/v1`; prod must set `ADVISOR_BASE_URL` to a reachable host.
-- Odoo connector: `ODOO_CONNECTOR_URL` + `ODOO_WEBHOOK_SECRET`. The secret has **no usable default** — if it is blank the webhook is skipped rather than signed with a well-known key.
 - **One base-URL convention:** `VITE_API_BASE_URL` / `VITE_WS_BASE_URL` are the **full API base including `/api`** (dev `http://localhost:8080/api`, prod `/api`). Every helper in `src/config/api.config.js` and every service module's `apiClient.get('/admin/...')` depends on it — drop the `/api` and every call 404s.
 
 ## Architecture Patterns
@@ -143,7 +142,6 @@ There is **no `deploy/` directory and no `deploy-production.sh`** in this repo �
 - Permissions resolved from DB at request time; never hardcode role checks in controllers.
 - Jakarta Validation on all request DTOs; `GlobalExceptionHandler` maps every error to `ApiResponse`.
 - Secrets only in `.env` (gitignored). JWT secret ≥ 256 bits. Never commit `.env`, `.env.production`, or key material.
-- The Odoo webhook secret has no built-in default — `ODOO_WEBHOOK_SECRET` must be set, otherwise outbound order webhooks are silently skipped.
 - CORS restricted via `CORS_ALLOWED_ORIGINS`; credentials allowed for cookie auth.
 
 ## External Integrations
@@ -154,7 +152,6 @@ There is **no `deploy/` directory and no `deploy-production.sh`** in this repo �
 4. **Advisor LLM gateway** — `ADVISOR_BASE_URL` (default local `http://localhost:20128/v1`).
 5. **AirportDB** — airport reference data.
 6. **Gmail SMTP** — transactional email (verification, password reset, ticket/invoice).
-7. **Odoo connector** — `OdooHookService` POSTs the paid order to `<ODOO_CONNECTOR_URL>/ingest/airline` with an HMAC-SHA256 `X-Signature` header. Fire-and-forget: failures are logged to stderr, never surfaced to the customer. If `ODOO_WEBHOOK_SECRET` is blank the hook is **skipped** (no default key).
 
 ## For AI Agents
 
